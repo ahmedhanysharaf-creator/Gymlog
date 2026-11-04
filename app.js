@@ -1483,7 +1483,7 @@ function attachListeners() {
     });
   }
 
-  document.getElementById('btn-save-workout').addEventListener('click', () => {
+  document.getElementById('btn-save-workout').addEventListener('click', async () => {
     const isSprint = state.category === 'sprinting';
 
     const dateVal = document.getElementById('log-date-input')?.value;
@@ -1538,15 +1538,35 @@ function attachListeners() {
       })
     };
 
-    if (state.editingWorkoutId) {
-      updateWorkout(state.editingWorkoutId, workout);
-      showToast('Workout updated! ✏️', 'toast-success');
-      state.editingWorkoutId = null;
+        const saveBtn = document.getElementById('btn-save-workout');
+
+    if (saveBtn.disabled) return;
+
+    saveBtn.disabled = true;
+
+    try {
+      if (state.editingWorkoutId) {
+        await updateWorkout(state.editingWorkoutId, workout);
+
+        state.editingWorkoutId = null;
+        showToast('Workout updated! ✏️', 'toast-success');
+      } else {
+        await saveWorkout(workout);
+
+        showToast(
+          isSprint ? 'Sprint workout saved! ⚡' : 'Workout saved! 💪',
+          'toast-success'
+        );
+      }
+
       showView('day-detail');
-    } else {
-      saveWorkout(workout);
-      showToast(isSprint ? 'Sprint workout saved! ⚡' : 'Workout saved! 💪', 'toast-success');
-      showView('day-detail');
+
+    } catch (error) {
+      console.error('Workout saving failed:', error);
+      showToast('Could not save workout. Please try again.', 'toast-error');
+
+    } finally {
+      saveBtn.disabled = false;
     }
   });
 
