@@ -287,16 +287,29 @@ function getWorkoutDates() {
   return [...new Set(workoutsCache.map(w => w.date))];
 }
 
-function updateWorkout(id, updatedData) {
-  if (!currentUid || !id) return;
-  updatedData.updatedAt = new Date().toISOString();
-  db.collection('users').doc(currentUid).collection('workouts')
-    .doc(id).set(updatedData, { merge: true })
-    .catch(err => console.error('Update workout error:', err));
+async function updateWorkout(id, updatedData) {
+  if (!currentUid || !id) {
+    throw new Error('User or workout ID is missing.');
+  }
+
+  const dataToUpdate = {
+    ...updatedData,
+    updatedAt: new Date().toISOString()
+  };
+
+  await db.collection('users')
+    .doc(currentUid)
+    .collection('workouts')
+    .doc(id)
+    .set(dataToUpdate, { merge: true });
 
   const idx = workoutsCache.findIndex(w => w.id === id);
+
   if (idx !== -1) {
-    workoutsCache[idx] = { ...workoutsCache[idx], ...updatedData };
+    workoutsCache[idx] = {
+      ...workoutsCache[idx],
+      ...dataToUpdate
+    };
   }
 }
 
