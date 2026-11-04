@@ -1301,16 +1301,40 @@ function attachListeners() {
   });
 
   // General Warm-up: Save & Continue
-  document.getElementById('btn-warmup-continue').addEventListener('click', () => {
-    const keys = Object.keys(state.selectedWarmups);
-    if (keys.length > 0) {
-      const formatted = keys.map(k => `${k} (${state.selectedWarmups[k]} min)`).join(', ');
-      saveGeneralWarmup(formatted);
-      showToast('Daily warm-up saved! 🔥', 'toast-success');
-    }
-    showView('body-part');
-  });
+ document.getElementById('btn-warmup-continue')
+  .addEventListener('click', async () => {
 
+    const btn = document.getElementById('btn-warmup-continue');
+
+    if (btn.disabled) return;
+
+    const keys = Object.keys(state.selectedWarmups);
+
+    if (keys.length === 0) {
+      showView('body-part');
+      return;
+    }
+
+    const formatted = keys
+      .map(k => `${k} (${state.selectedWarmups[k]} min)`)
+      .join(', ');
+
+    btn.disabled = true;
+
+    try {
+      await saveGeneralWarmup(formatted);
+
+      showToast('Daily warm-up saved! 🔥', 'toast-success');
+      showView('body-part');
+
+    } catch (error) {
+      console.error('Warmup saving failed:', error);
+      showToast('Could not save warm-up. Please try again.', 'toast-error');
+
+    } finally {
+      btn.disabled = false;
+    }
+});
   document.getElementById('btn-warmup-skip').addEventListener('click', () => {
     showView('body-part');
   });
