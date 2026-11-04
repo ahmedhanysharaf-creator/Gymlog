@@ -255,14 +255,28 @@ function teardownDataLayer() {
 /* ---------- Workout CRUD ---------- */
 function getWorkouts() { return workoutsCache; }
 
-function saveWorkout(workout) {
-  if (!currentUid) return workout;
-  workout.createdAt = new Date().toISOString();
-  const docRef = db.collection('users').doc(currentUid).collection('workouts').doc();
-  workout.id = docRef.id;
-  docRef.set(workout).catch(err => console.error('Save workout error:', err));
-  workoutsCache.unshift(workout);
-  return workout;
+async function saveWorkout(workout) {
+  if (!currentUid) {
+    throw new Error('User is not signed in.');
+  }
+
+  const workoutToSave = {
+    ...workout,
+    createdAt: new Date().toISOString()
+  };
+
+  const docRef = db.collection('users')
+    .doc(currentUid)
+    .collection('workouts')
+    .doc();
+
+  workoutToSave.id = docRef.id;
+
+  await docRef.set(workoutToSave);
+
+  workoutsCache.unshift(workoutToSave);
+
+  return workoutToSave;
 }
 
 function getWorkoutsByDate(dateStr) {
