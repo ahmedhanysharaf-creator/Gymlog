@@ -446,8 +446,10 @@ function renderWarmupCards(activities, grid) {
   });
 }
 
-function saveGeneralWarmup(details) {
-  if (!currentUid) return;
+async function saveGeneralWarmup(details) {
+  if (!currentUid) {
+    throw new Error('User is not signed in.');
+  }
 
   const workouts = getWorkoutsByDate(state.date);
   const existing = workouts.find(w => w.bodyPart === 'warmup');
@@ -460,19 +462,15 @@ function saveGeneralWarmup(details) {
     exercise: 'General Warm-up',
     sets: [],
     details: details,
-    createdAt: existing ? (existing.createdAt || new Date().toISOString()) : new Date().toISOString()
+    createdAt: existing
+      ? (existing.createdAt || new Date().toISOString())
+      : new Date().toISOString()
   };
 
   if (existing) {
-    workoutData.id = existing.id;
-    db.collection('users').doc(currentUid).collection('workouts').doc(existing.id)
-      .set(workoutData)
-      .catch(err => console.error('Update general warmup error:', err));
-
-    const idx = workoutsCache.findIndex(w => w.id === existing.id);
-    if (idx !== -1) workoutsCache[idx] = workoutData;
+    await updateWorkout(existing.id, workoutData);
   } else {
-    saveWorkout(workoutData);
+    await saveWorkout(workoutData);
   }
 }
 
