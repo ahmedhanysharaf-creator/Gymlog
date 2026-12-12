@@ -209,12 +209,14 @@
   };
 
   const origReport = generateAiTrainingReport;
-  generateAiTrainingReport = (workouts, ...rest) => origReport(workouts.map(w => w.isHold
-    ? { ...w, exercise: `${w.exercise} (holds: ${w.sets.map(s => holdText(s, w)).join(', ')})` }
-    : w), ...rest)
-    .replace(/× 0 reps/g, '× timed hold')
-    .replace(/Strain: \*\*(\d+)\/10\*\*/g, (m, v) => `Effort: **${v}/10 (${rirText(+v)})**`)
-    .replace(/Strain: (\d+)\/10 \([^)]*\)/g, (m, v) => `Effort: ${v}/10 (${rirText(+v)})`)
-    .replace(/(?<![\d.])0 kg × (?=\d+ reps)/g, 'Bodyweight × ')
-    .replace(/strain ratings \(scale[^)]*\)/, 'effort ratings (RIR scale 1-10: 10 = failure with 0 reps left, 9 = 1 rep left, 8 = 2 reps left, and so on; sets at 8-9 are the usual productive range, while many sets at 10 can signal excess fatigue)');
-})();.
+  generateAiTrainingReport = (workouts, ...rest) => {
+    const fixed = workouts.map(w => w.isHold
+      ? { ...w, exercise: `${w.exercise} (holds: ${w.sets.map(s => holdText(s, w)).join(', ')})` }
+      : w);
+    const note = '> Effort scale: RIR style 1-10. 10 = failure (0 reps left), 9 = 1 rep left, 8 = 2 reps left, and so on. Weight 0 means bodyweight / no weight.\n\n';
+    return note + origReport(fixed, ...rest)
+      .split('× 0 reps').join('× timed hold')
+      .split(' 0 kg × ').join(' Bodyweight × ')
+      .split('Strain:').join('Effort:');
+  };
+})();
