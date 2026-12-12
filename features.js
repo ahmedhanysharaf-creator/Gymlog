@@ -217,4 +217,4 @@
     .replace(/Strain: (\d+)\/10 \([^)]*\)/g, (m, v) => `Effort: ${v}/10 (${rirText(+v)})`)
     .replace(/(?<![\d.])0 kg × (?=\d+ reps)/g, 'Bodyweight × ')
     .replace(/strain ratings \(scale[^)]*\)/, 'effort ratings (RIR scale 1-10: 10 = failure with 0 reps left, 9 = 1 rep left, 8 = 2 reps left, and so on; sets at 8-9 are the usual productive range, while many sets at 10 can signal excess fatigue)');
-})();
+})();.
