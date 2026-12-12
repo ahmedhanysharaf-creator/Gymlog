@@ -102,12 +102,119 @@
   }
   renderSets = holdRender(renderSets, 'sets-list', '.set-card', () => state.sets);
   renderWarmupSets = holdRender(renderWarmupSets, 'warmup-sets-list', '.warmup-set-row', () => state.warmupSets);
-
-  /* ----- RIR scale (10 = failure) ----- */
+    /* ----- RIR scale (10 = failure) ----- */
   const rirText = v => v >= 10 ? 'Failure (0 reps left)' : v === 9 ? '1 rep left' : v <= 1 ? '9+ reps left' : `${10 - v} reps left`;
   getPainInfo = v => ({
     level: v <= 4 ? 'level-low' : v <= 6 ? 'level-moderate' : v <= 8 ? 'level-optimal' : 'level-high',
     label: `${v <= 4 ? '🟢' : v <= 6 ? '🟡' : v <= 8 ? '⚡' : '🔥'} ${rirText(v)}`
   });
   const tidy = original => function () {
-    or
+    original();
+    document.querySelectorAll('.set-pain-label').forEach(el => { el.textContent = 'Effort (reps in reserve)'; });
+    document.querySelectorAll('#sets-list label, #warmup-sets-list label').forEach(l => {
+      if (l.textContent.startsWith('Weight')) l.textContent = 'Weight (kg) · optional';
+    });
+  };
+  renderSets = tidy(renderSets);
+  renderWarmupSets = tidy(renderWarmupSets);
+
+  const origInitLog = initLog;
+  initLog = function () {
+    const saved = state.editingWorkoutId
+      ? getWorkouts().find(w => w.id === state.editingWorkoutId)
+      : prefs[state.exercise];
+    state.isHold = !!saved?.isHold;
+    state.holdUnit = saved?.holdUnit || saved?.unit || 'sec';
+    origInitLog();
+    refresh();
+  };
+
+  /* ----- Saving ----- */
+  const withMode = w => w.bodyPart === 'warmup' ? w : { ...w, isHold: !!state.isHold, holdUnit: state.holdUnit || 'sec' };
+  const origSave = saveWorkout, origUpdate = updateWorkout;
+  saveWorkout = w => origSave(withMode(w));
+  updateWorkout = (id, w) => origUpdate(id, withMode(w));
+
+  // Weight is optional, so everything except normal sprints is saved here
+  document.addEventListener('click', async e => {
+    const btn = e.target.closest('#btn-save-workout');
+    if (!btn || !(state.isHold || state.category !== 'sprinting')) return;
+    e.stopPropagation();
+    if (btn.disabled) return;
+    const key = state.isHold ? 'duration' : 'reps';
+    const clean = (list, working) => list.filter(s => parseFloat(s[key]) > 0).map(s => ({
+      weight: parseFloat(s.weight) || 0,
+      reps: state.isHold ? 0 : parseInt(s.reps),
+      ...(state.isHold && { duration: parseFloat(s.duration) }),
+      ...(working && { painLevel: s.painLevel || 7 })
+    }));
+    const sets = clean(state.sets, true);
+    if (!sets.length) return showToast(state.isHold ? 'Enter a time for at least one set' : 'Enter reps for at least one set', 'toast-error');
+    state.date = document.getElementById('log-date-input').value || state.date;
+    const workout = {
+      date: state.date, bodyPart: state.bodyPart, equipmentType: state.equipmentType,
+      category: state.category, exercise: state.exercise, attachment: state.attachment || null,
+      warmupSets: clean(state.warmupSets, false), sets
+    };
+    btn.disabled = true;
+    const wasEditing = Boolean(state.editingWorkoutId);
+    try {
+      if (state.editingWorkoutId) {
+        await updateWorkout(state.editingWorkoutId, workout);
+        state.editingWorkoutId = null;
+      } else {
+        await saveWorkout(workout);
+      }
+      showToast(wasEditing ? 'Workout updated! ✏️' : 'Workout saved! 💪', 'toast-success');
+      showView('day-detail');
+    } catch (err) {
+      console.error('Workout saving failed:', err);
+      showToast('Could not save workout. Please try again.', 'toast-error');
+    } finally { btn.disabled = false; }
+  }, true);
+
+  /* ----- History ----- */
+  const holdText = (s, w) => `${s.weight > 0 ? s.weight + ' kg × ' : ''}${s.duration ?? 0} ${w.holdUnit} hold`;
+  const setText = (s, w) => {
+    if (w.isHold) return holdText(s, w);
+    if (s.distance !== undefined || s.time !== undefined) return null;
+    return s.weight > 0 ? null : `${s.reps} reps`;
+  };
+
+  const origDayDetail = initDayDetail;
+  initDayDetail = function () {
+    origDayDetail();
+    document.querySelectorAll('#day-detail-content .workout-entry').forEach(el => {
+      const w = getWorkouts().find(x => x.id === el.dataset.id);
+      if (!w) return;
+      const apply = (sel, list) => el.querySelectorAll(sel).forEach((d, i) => {
+        const t = list?.[i] && setText(list[i], w);
+        if (t) d.textContent = t;
+      });
+      apply('.warmup-line .set-detail', w.warmupSets);
+      apply('.workout-entry-sets .set-detail', w.sets);
+    });
+  };
+
+  const origWeek = Calendar.prototype.attachWeekListeners;
+  Calendar.prototype.attachWeekListeners = function () {
+    const day = getWorkoutsByDate(this.selectedDate);
+    this.container.querySelectorAll('.cal-day-workout-card').forEach((card, i) => {
+      const w = day[i], line = card.querySelector('.cal-dw-sets');
+      if (!w?.sets?.length || !line || (w.category === 'sprinting' && !w.isHold)) return;
+      line.textContent = w.sets.slice(0, 3).map(s => setText(s, w) ?? `${s.weight}kg × ${s.reps}`).join(' • ')
+        + (w.sets.length > 3 ? ` (+${w.sets.length - 3} more)` : '');
+    });
+    origWeek.call(this);
+  };
+
+  const origReport = generateAiTrainingReport;
+  generateAiTrainingReport = (workouts, ...rest) => origReport(workouts.map(w => w.isHold
+    ? { ...w, exercise: `${w.exercise} (holds: ${w.sets.map(s => holdText(s, w)).join(', ')})` }
+    : w), ...rest)
+    .replace(/× 0 reps/g, '× timed hold')
+    .replace(/Strain: \*\*(\d+)\/10\*\*/g, (m, v) => `Effort: **${v}/10 (${rirText(+v)})**`)
+    .replace(/Strain: (\d+)\/10 \([^)]*\)/g, (m, v) => `Effort: ${v}/10 (${rirText(+v)})`)
+    .replace(/(?<![\d.])0 kg × (?=\d+ reps)/g, 'Bodyweight × ')
+    .replace(/strain ratings \(scale[^)]*\)/, 'effort ratings (RIR scale 1-10: 10 = failure with 0 reps left, 9 = 1 rep left, 8 = 2 reps left, and so on; sets at 8-9 are the usual productive range, while many sets at 10 can signal excess fatigue)');
+})();
